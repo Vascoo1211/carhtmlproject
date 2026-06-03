@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>HTML Car Project</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: '-apple-system', BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; 
+            background: #90caf9; 
+            color: #111;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        canvas { display: block; position: absolute; inset: 0; z-index: 1; }
+        
+        /* Premium Telemetry HUD */
+        #hud {
+            position: absolute;
+            left: 20px;
+            top: 20px;
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            padding: 14px 20px;
+            border-radius: 14px;
+            border: 1px solid rgba(0, 0, 0, 0.08);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.06);
+            z-index: 10;
+            pointer-events: none;
+        }
+        #speed-unit { display: flex; align-items: baseline; gap: 4px; }
+        #speed { font-size: 38px; font-weight: 900; color: #ff0055; font-family: monospace; line-height: 1; }
+        #unit { font-size: 11px; color: #56667a; font-weight: 700; }
+        #gear { font-size: 11px; font-weight: 800; color: #334455; letter-spacing: 1.5px; margin-top: 2px; }
+        
+        /* Dynamic Mobile Touch Input Layers */
+        .touch-zone {
+            position: absolute;
+            bottom: 0;
+            top: 50%;
+            z-index: 20;
+            display: none; 
+        }
+        #left-steering-zone {
+            left: 0;
+            width: 45%;
+            align-items: center;
+            justify-content: center;
+        }
+        #right-pedal-zone {
+            right: 0;
+            width: 50%;
+            align-items: flex-end;
+            justify-content: flex-end;
+            gap: 20px;
+            padding: 0 40px 40px 0;
+        }
+
+        /* Virtual Steering Joystick */
+        #joystick-base {
+            width: 130px;
+            height: 130px;
+            background: rgba(0, 0, 0, 0.05);
+            border: 2px solid rgba(0, 0, 0, 0.1);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+        #joystick-handle {
+            width: 60px;
+            height: 60px;
+            background: linear-gradient(135deg, #ff0055, #cc0044);
+            border-radius: 50%;
+            box-shadow: 0 10px 20px rgba(255,0,85,0.2);
+            transition: transform 0.05s ease;
+        }
+
+        /* Full Mechanical Pedals */
+        .pedal {
+            width: 75px;
+            height: 140px;
+            background: linear-gradient(180deg, #e2e8f0 0%, #cbd5e1 100%);
+            border: 2px solid rgba(0, 0, 0, 0.1);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            color: #475569;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.08);
+            transform-origin: bottom center;
+            transition: all 0.1s ease;
+        }
+        .pedal:active, .pedal.active {
+            transform: scaleY(0.85) scaleX(0.95);
+            border-color: #ff0055;
+            color: #ff0055;
+        }
+        #pedal-gas {
+            height: 160px; 
+            background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%);
+        }
+
+        /* Launcher Menu Screen */
+        #menu {
+            position: fixed;
+            inset: 0;
+            background: #f8fafc;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+        .hidden { display: none !important; }
+        .menuBox {
+            text-align: center;
+            padding: 30px;
+            max-width: 90%;
+        }
+        h1 { font-size: 34px; font-weight: 900; letter-spacing: -1px; margin-bottom: 8px; color: #0f172a; }
+        p { color: #64748b; font-size: 14px; margin-bottom: 30px; }
+        button {
+            padding: 18px 50px; font-size: 14px; font-weight: 800; background: #0f172a;
+            color: #fff; border: 0; border-radius: 12px; text-transform: uppercase; letter-spacing: 2px;
+            cursor: pointer;
+            box-shadow: 0 10px 25px rgba(15,23,42,0.15);
+        }
+        
+        #desktop-instructions {
+            margin-top: 20px;
+            font-size: 11px;
+            color: #64748b;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+
+    <div id="hud">
+        <div id="speed-unit">
+            <div id="speed">0</div>
+            <div id="unit">KM/H</div>
+        </div>
+        <div id="gear">NEUTRAL</div>
+    </div>
+
+    <div class="touch-zone" id="left-steering-zone">
+        <div id="joystick-base">
+            <div id="joystick-handle"></div>
+        </div>
+    </div>
+
+    <div class="touch-zone" id="right-pedal-zone">
+        <div class="pedal" id="pedal-brake">BRAKE</div>
+        <div class="pedal" id="pedal-gas">GAS</div>
+    </div>
+
+    <div id="menu">
+        <div class="menuBox">
+            <h1>HTML Car Project</h1>
+            <p>High Daylight Simulation // Precision Steering Engine Sandbox</p>
+            <button id="startBtn">Launch Simulation</button>
+            <div id="desktop-instructions">Desktop: Use WASD or Arrow Keys to Drive</div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        // --- Viewport Graphics Configuration ---
+        const canvas = document.getElementById('canvas');
+        const scene = new THREE.Scene();
+        
+        scene.background = new THREE.Color(0xa5f3fc); 
+        scene.fog = new THREE.FogExp2(0xa5f3fc, 0.002); 
+
+        const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1000);
+        
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.0;
+
+        // --- Realistic High Daylight Lighting Architecture ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.85); 
+        scene.add(ambientLight);
+        
+        const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.4); 
+        sunLight.position.set(200, 400, -100);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048; 
+        sunLight.shadow.mapSize.height = 2048;
+        sunLight.shadow.camera.left = -60;
+        sunLight.shadow.camera.right = 60;
+        sunLight.shadow.camera.top = 60;
+        sunLight.shadow.camera.bottom = -60;
+        sunLight.shadow.bias = -0.0001;
+        scene.add(sunLight);
+
+        const hemisphereLight = new THREE.HemisphereLight(0xffffff, 0x94a3b8, 0.6);
+        scene.add(hemisphereLight);
+
+        // --- Procedural Bright City Grid & Infrastructure ---
+        const WORLD_SIZE = 1600;
+        const GRID_SPACING = 120; 
+
+        const groundMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE), 
+            new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.8, metalness: 0.1 })
+        );
+        groundMesh.rotation.x = -Math.PI / 2; 
+        groundMesh.receiveShadow = true; 
+        scene.add(groundMesh);
+
+        function generateCityGrid() {
+            const roadColorMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 }); 
+            const laneLineMat = new THREE.MeshBasicMaterial({ color: 0xffffff }); 
+            const bldgPaintMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5, metalness: 0.1 }); 
+
+            const halfSize = WORLD_SIZE / 2;
+
+            for (let coord = -halfSize + GRID_SPACING; coord < halfSize; coord += GRID_SPACING) {
+                if (Math.abs(coord) > halfSize) continue;
+
+                const roadNS = new THREE.Mesh(new THREE.PlaneGeometry(18, WORLD_SIZE), roadColorMat);
+                roadNS.position.set(coord, 0.01, 0);
+                roadNS.rotation.x = -Math.PI / 2;
+                roadNS.receiveShadow = true;
+                scene.add(roadNS);
+
+                const roadEW = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_SIZE, 18), roadColorMat);
+                roadEW.position.set(0, 0.01, coord);
+                roadEW.rotation.x = -Math.PI / 2;
+                roadEW.receiveShadow = true;
+                scene.add(roadEW);
+
+                for (let dash = -halfSize; dash < halfSize; dash += 40) {
+                    const lineNS = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 8), laneLineMat);
+                    lineNS.position.set(coord, 0.02, dash);
+                    lineNS.rotation.x = -Math.PI / 2;
+                    scene.add(lineNS);
+
+                    const lineEW = new THREE.Mesh(new THREE.PlaneGeometry(8, 0.6), laneLineMat);
+                    lineEW.position.set(dash, 0.02, coord);
+                    lineEW.rotation.x = -Math.PI / 2;
+                    scene.add(lineEW);
+                }
+            }
+
+            for (let x = -halfSize + (GRID_SPACING / 2); x < halfSize; x += GRID_SPACING) {
+                for (let z = -halfSize + (GRID_SPACING / 2); z < halfSize; z += GRID_SPACING) {
+                    if (Math.abs(x) < 40 && Math.abs(z) < 40) continue;
+
+                    const clusterOffsets = [
+                        {dx: -25, dz: -25}, {dx: 25, dz: -25},
+                        {dx: -25, dz: 25}, {dx: 25, dz: 25}
+                    ];
+
+                    clusterOffsets.forEach(offset => {
+                        const bldgH = 20 + Math.random() * 65; 
+                        const bldgW = 24 + Math.random() * 8;
+
+                        const boxGeo = new THREE.BoxGeometry(bldgW, bldgH, bldgW);
+                        const bldgMesh = new THREE.Mesh(boxGeo, bldgPaintMat);
+                        
+                        bldgMesh.position.set(x + offset.dx, bldgH / 2, z + offset.dz);
+                        bldgMesh.castShadow = true;
+                        bldgMesh.receiveShadow = true;
+                        scene.add(bldgMesh);
+
+                        const wireGeo = new THREE.EdgesGeometry(boxGeo);
+                        const wireMat = new THREE.LineBasicMaterial({ color: 0x94a3b8 });
+                        const wireframe = new THREE.LineSegments(wireGeo, wireMat);
+                        wireframe.position.copy(bldgMesh.position);
+                        scene.add(wireframe);
+                    });
+                }
+            }
+        }
+        generateCityGrid();
+
+        // --- Integrated Performance Kinematics Object ---
+        const player = {
+            mesh: null, wheelsVisual: [], taillightsMat: null,
+            position: new THREE.Vector3(0, 0.44, 0), 
+            velocity: new THREE.Vector3(0, 0, 0),
+            throttle: 0, brake: 0, steer: 0,
+            currentForwardSpeed: 0, yaw: 0
+        };
+
+        // Rebuilt Car Mesh Structure
+        function buildSculptedSportsCar() {
+            const carGroup = new THREE.Group();
+
+            const paintMat = new THREE.MeshPhysicalMaterial({ 
+                color: 0xff0055, roughness: 0.1, metalness: 0.6, clearcoat: 1.0, clearcoatRoughness: 0.03
+            });
+            const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x223344, roughness: 0.0, transparent: true, opacity: 0.6, transmission: 0.3 });
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+            const headlightMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
+
+            // 1. Sleek Main Chassis Platform
+            const core = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.35, 2.4), paintMat);
+            core.position.set(0, 0.42, 0); 
+            core.castShadow = true; 
+            carGroup.add(core);
+
+            // 2. FIXED FRONT END: Layered Box Wedge Splitter Layout (No camera wall glitching)
+            const noseBase = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.22, 0.5), paintMat);
+            noseBase.position.set(0, 0.35, 1.45);
+            noseBase.castShadow = true;
+            carGroup.add(noseBase);
+
+            const noseTip = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.3), darkMat);
+            noseTip.position.set(0, 0.28, 1.85);
+            noseTip.castShadow = true;
+            carGroup.add(noseTip);
+
+            // 3. Integrated Corner Headlights
+            const headlightL = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.05, 0.08), headlightMat);
+            headlightL.position.set(0.85, 0.36, 1.68);
+            carGroup.add(headlightL);
+
+            const headlightR = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.05, 0.08), headlightMat);
+            headlightR.position.set(-0.85, 0.36, 1.68);
+            carGroup.add(headlightR);
+
+            // 4. Sweptback Canopy
+            const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.85, 16, 16), glassMat);
+            canopy.scale.set(0.9, 0.6, 1.3); 
+            canopy.position.set(0, 0.68, -0.1);
+            canopy.castShadow = true; 
+            carGroup.add(canopy);
+
+            const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.02, 0.7), paintMat);
+            roofTrim.position.set(0, 1.18, -0.2); 
+            carGroup.add(roofTrim);
+
+            // 5. Racing Spoiler Wing Assembly
+            const spoilerStrutL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.1), darkMat);
+            spoilerStrutL.position.set(0.7, 0.65, -1.1);
+            carGroup.add(spoilerStrutL);
+
+            const spoilerStrutR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.1), darkMat);
+            spoilerStrutR.position.set(-0.7, 0.65, -1.1);
+            carGroup.add(spoilerStrutR);
+
+            const spoiler = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.04, 0.35), darkMat);
+            spoiler.position.set(0, 0.8, -1.15); 
+            spoiler.castShadow = true; 
+            carGroup.add(spoiler);
+
+            // 6. Rear Tail Light Safety Bar
+            player.taillightsMat = new THREE.MeshStandardMaterial({ color: 0x440000, emissive: 0x000000 });
+            const lightBar = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.05, 0.05), player.taillightsMat);
+            lightBar.position.set(0, 0.48, -1.22); 
+            carGroup.add(lightBar);
+
+            // 7. Wheel Geometry Assignments
+            const tireGeom = new THREE.CylinderGeometry(0.44, 0.44, 0.4, 24);
+            const tireMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
+            const rimGeom = new THREE.CylinderGeometry(0.3, 0.3, 0.42, 16);
+            const rimMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.2, metalness: 0.8 });
+
+            player.wheelsVisual = [];
+            const placementOffsets = [
+                { x: 1.02, z: 0.9, isFront: true }, { x: -1.02, z: 0.9, isFront: true },
+                { x: 1.02, z: -0.9, isFront: false }, { x: -1.02, z: -0.9, isFront: false }
+            ];
+
+            placementOffsets.forEach(pos => {
+                const wh = new THREE.Group();
+                const t = new THREE.Mesh(tireGeom, tireMat); t.rotation.z = Math.PI / 2; t.castShadow = true; wh.add(t);
+                const r = new THREE.Mesh(rimGeom, rimMat); r.rotation.z = Math.PI / 2; wh.add(r);
+                wh.position.set(pos.x, 0.44, pos.z); carGroup.add(wh);
+                player.wheelsVisual.push({ group: wh, isFront: pos.isFront });
+            });
+
+            return carGroup;
+        }
+
+        // --- Smart Device Form Factor Scanning Matrix ---
+        const isMobileDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+
+        const leftZone = document.getElementById('left-steering-zone');
+        const rightZone = document.getElementById('right-pedal-zone');
+        const joystickBase = document.getElementById('joystick-base');
+        const joystickHandle = document.getElementById('joystick-handle');
+        const pedalGas = document.getElementById('pedal-gas');
+        const pedalBrake = document.getElementById('pedal-brake');
+
+        if (isMobileDevice) {
+            leftZone.style.display = 'flex';
+            rightZone.style.display = 'flex';
+            document.getElementById('desktop-instructions').style.display = 'none';
+        }
+
+        let touchSteerActive = false;
+        let steerStartX = 0;
+
+        joystickBase.addEventListener('touchstart', e => {
+            touchSteerActive = true;
+            steerStartX = e.touches[0].clientX;
+        }, { passive: true });
+
+        window.addEventListener('touchmove', e => {
+            if (!touchSteerActive) return;
+            for (let i = 0; i < e.touches.length; i++) {
+                if (e.touches[i].clientX < window.innerWidth * 0.5) {
+                    const deltaX = e.touches[i].clientX - steerStartX;
+                    const constrainedX = Math.max(-50, Math.min(50, deltaX));
+                    joystickHandle.style.transform = `translateX(${constrainedX}px)`;
+                    player.steer = constrainedX / 50; 
+                }
+            }
+        }, { passive: true });
+
+        window.addEventListener('touchend', e => {
+            let leftHandTouchExists = false;
+            for (let i = 0; i < e.touches.length; i++) {
+                if (e.touches[i].clientX < window.innerWidth * 0.5) leftHandTouchExists = true;
+            }
+            if (!leftHandTouchExists) {
+                touchSteerActive = false;
+                joystickHandle.style.transform = 'translateX(0px)';
+                player.steer = 0; 
+            }
+        }, { passive: true });
+
+        pedalGas.addEventListener('touchstart', () => { player.throttle = 1; pedalGas.classList.add('active'); }, { passive: true });
+        pedalGas.addEventListener('touchend', () => { player.throttle = 0; pedalGas.classList.remove('active'); }, { passive: true });
+        
+        pedalBrake.addEventListener('touchstart', () => { player.brake = 1; pedalBrake.classList.add('active'); }, { passive: true });
+        pedalBrake.addEventListener('touchend', () => { player.brake = 0; pedalBrake.classList.remove('active'); }, { passive: true });
+
+        const keyboardKeys = {};
+        window.addEventListener('keydown', e => { keyboardKeys[e.key.toLowerCase()] = true; });
+        window.addEventListener('keyup', e => { keyboardKeys[e.key.toLowerCase()] = false; });
+
+        // --- Application Main Initialization Pipeline ---
+        let gameActive = false;
+
+        document.getElementById('startBtn').onclick = () => {
+            try {
+                initSimulator();
+                document.getElementById('menu').classList.add('hidden');
+            } catch (err) {
+                alert("Compilation Error Blocked Engine Boot: " + err.message);
+            }
+        };
+
+        function initSimulator() {
+            if (gameActive) return;
+            gameActive = true;
+
+            player.mesh = buildSculptedSportsCar();
+            scene.add(player.mesh);
+
+            player.position.set(0, 0.44, 0);
+            player.mesh.position.copy(player.position);
+
+            lastFrameTimestamp = performance.now();
+            requestAnimationFrame(renderLoop);
+        }
+
+        let lastFrameTimestamp = performance.now();
+        function renderLoop(timestamp) {
+            let dt = (timestamp - lastFrameTimestamp) / 1000;
+            dt = Math.min(dt, 0.04);
+            lastFrameTimestamp = timestamp;
+
+            if (gameActive) {
+                processEnginePhysics(dt);
+                processViewportCamera();
+            }
+            requestAnimationFrame(renderLoop);
+        }
+
+        function processEnginePhysics(dt) {
+            if (keyboardKeys['w'] || keyboardKeys['arrowup'] || keyboardKeys['d'] || keyboardKeys['s'] || keyboardKeys['a'] || keyboardKeys['arrowleft'] || keyboardKeys['arrowright'] || keyboardKeys['arrowdown']) {
+                player.throttle = (keyboardKeys['w'] || keyboardKeys['arrowup']) ? 1 : 0;
+                player.brake = (keyboardKeys['s'] || keyboardKeys['arrowdown']) ? 1 : 0;
+                
+                if (keyboardKeys['a'] || keyboardKeys['arrowleft']) {
+                    player.steer = -1;
+                } else if (keyboardKeys['d'] || keyboardKeys['arrowright']) {
+                    player.steer = 1;
+                } else {
+                    player.steer = 0; 
+                }
+            } else if (!isMobileDevice) {
+                player.throttle = 0;
+                player.brake = 0;
+                player.steer = 0;
+            }
+
+            if (player.throttle) {
+                if (player.currentForwardSpeed < 75) player.currentForwardSpeed += 45 * dt;
+                player.taillightsMat.emissive.setHex(0x000000);
+            } else if (player.brake) {
+                if (player.currentForwardSpeed > 0.5) {
+                    player.currentForwardSpeed -= 65 * dt;
+                    player.taillightsMat.emissive.setHex(0xff0022); 
+                } else if (player.currentForwardSpeed > -15) {
+                    player.currentForwardSpeed -= 20 * dt;
+                }
+            } else {
+                player.currentForwardSpeed *= 0.95; 
+                player.taillightsMat.emissive.setHex(0x000000);
+            }
+
+            const absoluteVelocity = Math.abs(player.currentForwardSpeed);
+            const progressionFactor = Math.max(0.20, Math.min(absoluteVelocity / 30, 1.0));
+            const directionSign = player.currentForwardSpeed >= 0 ? 1 : -1;
+
+            if (absoluteVelocity > 0.4) {
+                player.yaw -= player.steer * 2.4 * progressionFactor * directionSign * dt;
+            }
+
+            player.position.x += Math.sin(player.yaw) * player.currentForwardSpeed * dt;
+            player.position.z += Math.cos(player.yaw) * player.currentForwardSpeed * dt;
+
+            player.mesh.position.copy(player.position);
+            player.mesh.rotation.set(0, player.yaw, 0);
+
+            sunLight.position.set(player.position.x + 200, 400, player.position.z - 100);
+
+            if (player.wheelsVisual) {
+                player.wheelsVisual.forEach(wh => {
+                    if (wh.isFront) wh.group.rotation.y = -player.steer * 0.45;
+                    wh.group.children[0].rotation.x += (player.currentForwardSpeed * dt * 1.5);
+                });
+            }
+
+            const displayKPH = Math.round(Math.abs(player.currentForwardSpeed) * 3.6);
+            let gearProfile = "NEUTRAL";
+            if (player.currentForwardSpeed > 0.1) {
+                gearProfile = displayKPH > 135 ? "GEAR 4" : displayKPH > 80 ? "GEAR 3" : displayKPH > 35 ? "GEAR 2" : "GEAR 1";
+            } else if (player.currentForwardSpeed < -0.1) gearProfile = "REVERSE";
+
+            document.getElementById('speed').textContent = displayKPH;
+            document.getElementById('gear').textContent = gearProfile;
+
+            if (Math.abs(player.position.x) > WORLD_SIZE / 2 || Math.abs(player.position.z) > WORLD_SIZE / 2) {
+                player.position.set(0, 0.44, 0);
+                player.currentForwardSpeed = 0;
+            }
+        }
+
+        function processViewportCamera() {
+            const pos = player.mesh.position;
+            const heading = player.yaw;
+
+            const tX = pos.x - Math.sin(heading) * 11.0;
+            const tZ = pos.z - Math.cos(heading) * 11.0;
+            const tY = pos.y + 3.2;
+
+            camera.position.x += (tX - camera.position.x) * 0.08;
+            camera.position.y += (tY - camera.position.y) * 0.08;
+            camera.position.z += (tZ - camera.position.z) * 0.08;
+
+            camera.lookAt(pos.x, pos.y + 0.45, pos.z);
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
